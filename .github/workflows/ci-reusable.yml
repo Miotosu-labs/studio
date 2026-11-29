@@ -42,6 +42,11 @@ on:
         required: false
         type: boolean
         default: true
+      posthog_token:
+        description: "Public PostHog project token (phc_..., not a secret). When set, a failed run on main or on a schedule posts one $exception event (THO-255)."
+        required: false
+        type: string
+        default: ""
 
 jobs:
   gate-guard:
@@ -374,3 +379,47 @@ jobs:
       - run: ${{ inputs.package-manager }} run perf:check
         env:
           BASE_URL: ${{ inputs.preview_url }}
+
+  # THO-255: report a failed main or scheduled run to PostHog error tracking.
+  # Uses github-script (Node fetch) because the self-hosted runner has no curl.
+  report-failure:
+    needs: [gate-guard, install, typecheck, lint, unit, isolation, e2e, perf]
+    if: failure() && inputs.posthog_token != '' && (github.ref == 'refs/heads/main' || github.event_name == 'schedule')
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          POSTHOG_TOKEN: ${{ inputs.posthog_token }}
+        with:
+          script: |
+            const needs = JSON.parse(process.env.NEEDS);
+            const failed = Object.keys(needs).filter(j => needs[j].result === 'failure');
+            const repo = context.repo.repo;
+            const workflow = context.workflow;
+            const path = (process.env.GITHUB_WORKFLOW_REF || '').split('@')[0].split('/').slice(2).join('/') || '.github/workflows/ci.yml';
+            const job = failed.join('+') || 'unknown';
+            const body = {
+              api_key: process.env.POSTHOG_TOKEN,
+              event: '$exception',
+              distinct_id: repo,
+              properties: {
+                app: repo,
+                $app_version: context.sha,
+                $exception_list: [{
+                  type: 'CIFailure',
+                  value: `${workflow} / ${job}`,
+                  mechanism: { handled: true, synthetic: true },
+                  stacktrace: { type: 'raw', frames: [{ filename: path, in_app: false, platform: 'custom' }] },
+                }],
+                $exception_fingerprint: `ci-${repo}-${workflow}-${job}`,
+                run_url: `${context.serverUrl}/${context.repo.owner}/${repo}/actions/runs/${context.runId}`,
+              },
+            };
+            const res = await fetch('https://eu.i.posthog.com/i/v0/e/', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            });
+            core.info(`PostHog answered ${res.status} for ${job}`);
+            if (!res.ok) core.warning(`PostHog did not accept the failure event (${res.status}).`);
