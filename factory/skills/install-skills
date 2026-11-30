@@ -1,0 +1,47 @@
+#!/bin/bash
+# Install the factory skills on the Cyrus box.
+# Run on the Mac. Safe to run twice. Run again after the box is rebuilt.
+#
+# The script replaces /etc/opencode/skills on the box with factory/skills/ecc.
+# The files belong to root. The agent user (cyrus) can read them and cannot change them.
+set -euo pipefail
+
+REMOTE="${CYRUS_REMOTE:-talos-cluster}"
+BOX="${CYRUS_CONTAINER:-cyrus-agent}"
+SRC="$(cd "$(dirname "$0")" && pwd)/ecc"
+DEST=/etc/opencode/skills
+
+[ -d "$SRC" ] || { echo "ERROR: no skills at $SRC"; exit 1; }
+WANT=$(find "$SRC" -name SKILL.md | wc -l | tr -d ' ')
+[ "$WANT" -gt 0 ] || { echo "ERROR: $SRC holds no SKILL.md"; exit 1; }
+
+TAR=$(mktemp)
+trap 'rm -f "$TAR"' EXIT
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$SRC" -czf "$TAR" .
+incus file push -q "$TAR" "$REMOTE:$BOX/tmp/factory-skills.tgz" </dev/null
+
+incus exec "$REMOTE:$BOX" -- bash -c "
+  set -e
+  rm -rf $DEST.new $DEST.old
+  mkdir -p $DEST.new
+  tar -C $DEST.new -xzf /tmp/factory-skills.tgz --no-same-owner
+  chown -R root:root $DEST.new
+  find $DEST.new -type d -exec chmod 755 {} +
+  find $DEST.new -type f -exec chmod 644 {} +
+  if [ -d $DEST ]; then mv $DEST $DEST.old; fi
+  mv $DEST.new $DEST
+  rm -rf $DEST.old /tmp/factory-skills.tgz
+" </dev/null
+
+GOT=$(incus exec "$REMOTE:$BOX" -- bash -c "find $DEST -name SKILL.md | wc -l" </dev/null | tr -d ' ')
+if [ "$GOT" != "$WANT" ]; then
+  echo "ERROR: expected $WANT skills on the box, found $GOT"
+  exit 1
+fi
+
+if incus exec "$REMOTE:$BOX" -- runuser -u cyrus -- test -w "$DEST" </dev/null; then
+  echo "ERROR: the agent user can write to $DEST"
+  exit 1
+fi
+
+echo "OK: $GOT skills in $DEST on $REMOTE:$BOX. The agent user cannot write there."
