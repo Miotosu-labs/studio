@@ -37,6 +37,11 @@ on:
         required: false
         type: string
         default: ""
+      require-isolation-test:
+        description: "true: the isolation job fails when a Supabase product holds no isolation test. Set false only until the first isolation test exists."
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   gate-guard:
@@ -258,6 +263,8 @@ jobs:
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - name: Refuse a Supabase product that has no isolation test
+        env:
+          REQUIRED: ${{ inputs.require-isolation-test }}
         run: |
           # "test:isolation" runs jest with --passWithNoTests. With no test file the
           # step below is green and proves nothing. A product that uses Supabase
@@ -265,6 +272,12 @@ jobs:
           [ -f package.json ] || { echo "No package.json; nothing to check."; exit 0; }
           if ! jq -e '(.dependencies // {}) | has("@supabase/supabase-js")' package.json >/dev/null; then
             echo "OK: no Supabase dependency, so no isolation test is required."
+            exit 0
+          fi
+          # The switch lives in the product's ci.yml. An agent cannot change that
+          # file: the Cyrus Agent app has no workflows permission.
+          if [ "$REQUIRED" = "false" ]; then
+            echo "::warning::require-isolation-test is false in ci.yml. This product uses Supabase and the isolation test rule is OFF."
             exit 0
           fi
           if ! jq -e '(.scripts // {}) | has("test:isolation")' package.json >/dev/null; then
