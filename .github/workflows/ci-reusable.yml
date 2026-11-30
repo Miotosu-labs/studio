@@ -67,7 +67,8 @@ jobs:
         run: |
           BASE="origin/${{ github.event.pull_request.base.ref }}"
           git fetch origin "${{ github.event.pull_request.base.ref }}" --depth=1 || true
-          CHANGED=$(git diff --name-only "$BASE"...HEAD)
+          # --no-renames: a renamed gate file must show its old path too.
+          CHANGED=$(git diff --no-renames --name-only "$BASE"...HEAD)
           echo "Changed files:"; echo "$CHANGED"
           P=$(echo "$CHANGED" | grep -E "$PROTECTED" || true)
           O=$(echo "$CHANGED" | grep -vE "$PROTECTED" || true)
@@ -91,7 +92,7 @@ jobs:
             echo "OK: the scripts in package.json did not change."
             exit 0
           fi
-          CHANGED=$(git diff --name-only "$MB" HEAD)
+          CHANGED=$(git diff --no-renames --name-only "$MB" HEAD)
           OTHER=$(echo "$CHANGED" | grep -vE "$PROTECTED" | grep -vxE 'package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock' || true)
           if [ -n "$OTHER" ]; then
             echo "::error::This PR changes the scripts in package.json and product code together. Split it."
@@ -101,6 +102,42 @@ jobs:
             exit 1
           fi
           echo "OK: the scripts changed in a PR that holds no product code."
+      - name: Refuse agent PRs that change a check config, a script or a rule file
+        if: github.event.pull_request.number != ''
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          # The gate files that only a person may change. e2e/ and supabase/
+          # are gate files too, but an agent writes those tests, so they are
+          # not in this list.
+          PERSON_ONLY: '^(\.github/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$)'
+        run: |
+          # Since v13 a gate file cannot change together with product code.
+          # An agent could still change it in a PR that holds only gate files,
+          # and that PR merged itself. So these files need a person as author.
+          # Any author that is not a person counts as an agent.
+          if [ "$AUTHOR_TYPE" = "User" ]; then
+            echo "OK: a person ($AUTHOR) opened this PR."
+            exit 0
+          fi
+          BASE="origin/${{ github.event.pull_request.base.ref }}"
+          MB=$(git merge-base "$BASE" HEAD)
+          HITS=$(git diff --no-renames --name-only "$MB" HEAD | grep -E "$PERSON_ONLY" || true)
+          SCRIPTS=""
+          if [ -f package.json ] || git cat-file -e "$MB:package.json" 2>/dev/null; then
+            OLD=$(git show "$MB:package.json" 2>/dev/null | jq -S '.scripts // {}' 2>/dev/null || echo '{}')
+            NEW=$(jq -S '.scripts // {}' package.json 2>/dev/null || echo '{}')
+            [ "$OLD" = "$NEW" ] || SCRIPTS=$(diff <(echo "$OLD") <(echo "$NEW") || true)
+          fi
+          if [ -z "$HITS" ] && [ -z "$SCRIPTS" ]; then
+            echo "OK: this PR changes no check config, no script and no rule file."
+            exit 0
+          fi
+          echo "::error::An agent opened this PR (${AUTHOR:-unknown author}) and it changes files that only a person may change."
+          if [ -n "$HITS" ]; then echo "Files:"; echo "$HITS" | sed 's/^/    /'; fi
+          if [ -n "$SCRIPTS" ]; then echo "Scripts in package.json:"; echo "$SCRIPTS" | sed 's/^/    /'; fi
+          echo "Take these changes out of the PR. Then say on the issue which change you need and why."
+          exit 1
       - name: Refuse source changes that carry no test
         if: github.event.pull_request.number != ''
         run: |
