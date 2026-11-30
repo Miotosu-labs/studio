@@ -220,6 +220,28 @@ jobs:
           node-version: 20
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
+      - name: Refuse a Supabase product that has no isolation test
+        run: |
+          # "test:isolation" runs jest with --passWithNoTests. With no test file the
+          # step below is green and proves nothing. A product that uses Supabase
+          # must hold a test that jest runs, and the script that runs it.
+          [ -f package.json ] || { echo "No package.json; nothing to check."; exit 0; }
+          if ! jq -e '(.dependencies // {}) | has("@supabase/supabase-js")' package.json >/dev/null; then
+            echo "OK: no Supabase dependency, so no isolation test is required."
+            exit 0
+          fi
+          if ! jq -e '(.scripts // {}) | has("test:isolation")' package.json >/dev/null; then
+            echo "::error::This product uses Supabase and package.json has no test:isolation script."
+            exit 1
+          fi
+          FOUND=$(git ls-files | grep -i 'isolation' | grep -E '(\.|-)(test|spec)\.[cm]?[tj]sx?$' || true)
+          if [ -z "$FOUND" ]; then
+            echo "::error::This product uses Supabase and holds no isolation test."
+            echo "Add a test file with 'isolation' in its path, for example supabase/tests/isolation.test.ts."
+            echo "The test must prove that one account cannot read the data of another account."
+            exit 1
+          fi
+          echo "OK: $(echo "$FOUND" | wc -l | tr -d ' ') isolation test file(s):"; echo "$FOUND" | sed 's/^/    /'
       - name: Cross-account data isolation
         run: ${{ inputs.package-manager }} run --if-present test:isolation
       - name: Build
