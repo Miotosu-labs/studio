@@ -35,6 +35,17 @@ The script also makes 3 directories in the agent's home empty and owned by `root
 `~/.claude/skills`, `~/.agents/skills`, `~/.config/opencode/skills`. OpenCode loads skills from them.
 5 ECC skills tell an agent to save "learned" skills there. The agent can still rename such a directory on purpose.
 
+## Cyrus workflow skills
+
+Cyrus ships 5 skills: `implementation`, `verify-and-ship`, `summarize`, `debug`, `investigate`.
+The Cyrus prompt tells the agent to load them. OpenCode did not search their directory.
+14 of 25 sessions before 2026-11-30 show the error `Unable to load skill`.
+
+`install-skills` writes `/etc/opencode/opencode.json` with a `skills` path to the Cyrus package directory.
+A Cyrus upgrade updates the skills. If an upgrade moves the directory, `install-skills` stops with an error.
+
+3 of the 5 say that a new test is not mandatory. `gate-guard` demands a test for each `src/**` change. `AGENTS.md` rule 9 is the rule.
+
 ## Change a skill
 
 1. Change the file in `factory/skills/ecc/`.
