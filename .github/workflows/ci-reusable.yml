@@ -41,6 +41,11 @@ on:
 jobs:
   gate-guard:
     runs-on: ${{ inputs.runs-on }}
+    env:
+      # Gate files. A pull request may change these or product code, never both.
+      # Lint, test and TypeScript configs are gate files since v13: a check is
+      # only as strong as its config.
+      PROTECTED: '^(\.github/|e2e/|supabase/policies/|supabase/tests/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$)'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,7 +67,6 @@ jobs:
         run: |
           BASE="origin/${{ github.event.pull_request.base.ref }}"
           git fetch origin "${{ github.event.pull_request.base.ref }}" --depth=1 || true
-          PROTECTED='^(\.github/|e2e/|supabase/policies/|supabase/tests/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$)'
           CHANGED=$(git diff --name-only "$BASE"...HEAD)
           echo "Changed files:"; echo "$CHANGED"
           P=$(echo "$CHANGED" | grep -E "$PROTECTED" || true)
@@ -72,6 +76,31 @@ jobs:
             echo "Gate files:"; echo "$P"
             exit 1
           fi
+      - name: Refuse product PRs that change the package.json scripts
+        if: github.event.pull_request.number != ''
+        run: |
+          # typecheck, lint, unit and isolation all run "npm run <script>".
+          # A changed script changes what a gate checks. So the scripts object
+          # is a gate file: it may change only in a PR that holds no product code.
+          [ -f package.json ] || { echo "No package.json; nothing to check."; exit 0; }
+          BASE="origin/${{ github.event.pull_request.base.ref }}"
+          MB=$(git merge-base "$BASE" HEAD)
+          OLD=$(git show "$MB:package.json" 2>/dev/null | jq -S '.scripts // {}' 2>/dev/null || echo '{}')
+          NEW=$(jq -S '.scripts // {}' package.json)
+          if [ "$OLD" = "$NEW" ]; then
+            echo "OK: the scripts in package.json did not change."
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only "$MB" HEAD)
+          OTHER=$(echo "$CHANGED" | grep -vE "$PROTECTED" | grep -vxE 'package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock' || true)
+          if [ -n "$OTHER" ]; then
+            echo "::error::This PR changes the scripts in package.json and product code together. Split it."
+            echo "Script changes:"
+            diff <(echo "$OLD") <(echo "$NEW") | sed 's/^/    /' || true
+            echo "Product files in this PR:"; echo "$OTHER" | sed 's/^/    /'
+            exit 1
+          fi
+          echo "OK: the scripts changed in a PR that holds no product code."
       - name: Refuse source changes that carry no test
         if: github.event.pull_request.number != ''
         run: |
