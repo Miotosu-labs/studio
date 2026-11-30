@@ -52,6 +52,23 @@ for d in .claude/skills .agents/skills .config/opencode/skills; do
   fi
 done
 
+# Cyrus ships 5 workflow skills: implementation, verify-and-ship, summarize, debug, investigate.
+# The Cyrus prompt tells the agent to load them. OpenCode does not search their directory.
+# Add the directory to the OpenCode system config. The directory belongs to root.
+CYRUS_SKILLS="${CYRUS_SKILLS:-/usr/lib/node_modules/cyrus-ai/node_modules/cyrus-edge-worker/dist/cyrus-skills-plugin/skills}"
+if ! incus exec "$REMOTE:$BOX" -- test -f "$CYRUS_SKILLS/implementation/SKILL.md" </dev/null; then
+  echo "ERROR: no Cyrus workflow skills at $CYRUS_SKILLS. Did a Cyrus upgrade move them?"
+  exit 1
+fi
+incus exec "$REMOTE:$BOX" -- tee /etc/opencode/opencode.json >/dev/null <<JSON
+{
+  "\$schema": "https://opencode.ai/config.json",
+  "skills": ["$CYRUS_SKILLS"]
+}
+JSON
+incus exec "$REMOTE:$BOX" -- bash -c "chown root:root /etc/opencode/opencode.json && chmod 644 /etc/opencode/opencode.json" </dev/null
+incus exec "$REMOTE:$BOX" -- runuser -u cyrus -- bash -c "cd ~ && (opencode reload || opencode reload)" </dev/null >/dev/null 2>&1 || echo "WARNING: opencode reload failed. A new session still reads the config."
+
 GOT=$(incus exec "$REMOTE:$BOX" -- bash -c "find $DEST -name SKILL.md | wc -l" </dev/null | tr -d ' ')
 if [ "$GOT" != "$WANT" ]; then
   echo "ERROR: expected $WANT skills on the box, found $GOT"
