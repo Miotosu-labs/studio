@@ -31,6 +31,10 @@ The agent user `cyrus` has no `sudo`. The agent user cannot change a skill.
 
 Run the script again after a rebuild of the box.
 
+The script also makes 3 directories in the agent's home empty and owned by `root`:
+`~/.claude/skills`, `~/.agents/skills`, `~/.config/opencode/skills`. OpenCode loads skills from them.
+5 ECC skills tell an agent to save "learned" skills there. The agent can still rename such a directory on purpose.
+
 ## Change a skill
 
 1. Change the file in `factory/skills/ecc/`.

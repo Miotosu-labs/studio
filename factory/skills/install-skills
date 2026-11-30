@@ -33,6 +33,25 @@ incus exec "$REMOTE:$BOX" -- bash -c "
   rm -rf $DEST.old /tmp/factory-skills.tgz
 " </dev/null
 
+# OpenCode also loads skills from three directories in the agent's home.
+# Some skills tell an agent to save "learned" skills there. Close that path:
+# make each directory an empty directory that belongs to root.
+AGENT_HOME="${CYRUS_HOME:-/home/cyrus}"
+incus exec "$REMOTE:$BOX" -- bash -c "
+  set -e
+  for d in $AGENT_HOME/.claude/skills $AGENT_HOME/.agents/skills $AGENT_HOME/.config/opencode/skills; do
+    mkdir -p \$d
+    chown root:root \$d
+    chmod 755 \$d
+  done
+" </dev/null
+for d in .claude/skills .agents/skills .config/opencode/skills; do
+  if incus exec "$REMOTE:$BOX" -- runuser -u cyrus -- test -w "$AGENT_HOME/$d" </dev/null; then
+    echo "ERROR: the agent user can write to $AGENT_HOME/$d"
+    exit 1
+  fi
+done
+
 GOT=$(incus exec "$REMOTE:$BOX" -- bash -c "find $DEST -name SKILL.md | wc -l" </dev/null | tr -d ' ')
 if [ "$GOT" != "$WANT" ]; then
   echo "ERROR: expected $WANT skills on the box, found $GOT"
