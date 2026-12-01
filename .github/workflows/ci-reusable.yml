@@ -50,7 +50,7 @@ jobs:
       # Gate files. A pull request may change these or product code, never both.
       # Lint, test and TypeScript configs are gate files since v13: a check is
       # only as strong as its config.
-      PROTECTED: '^(\.github/|e2e/|supabase/policies/|supabase/tests/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$)'
+      PROTECTED: '^(\.github/|e2e/|supabase/policies/|supabase/tests/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$|(.*/)?opencode\.jsonc?$|(.*/)?\.opencode/)'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,7 +115,7 @@ jobs:
           # The gate files that only a person may change. e2e/ and supabase/
           # are gate files too, but an agent writes those tests, so they are
           # not in this list.
-          PERSON_ONLY: '^(\.github/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$)'
+          PERSON_ONLY: '^(\.github/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$|(.*/)?opencode\.jsonc?$|(.*/)?\.opencode/)'
         run: |
           # Since v13 a gate file cannot change together with product code.
           # An agent could still change it in a PR that holds only gate files,

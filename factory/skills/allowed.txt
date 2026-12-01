@@ -1,0 +1,28 @@
+# Skills installed on the Cyrus box. Everything else in ecc/ stays in the repo and is not installed.
+# Format: <skill-id> <stacks>. Stacks: web, ios, llm. A product's opencode.json hides
+# the skills of the stacks it does not use (see profiles/).
+# Reviewed 2026-12-01: 328 skills read; these 24 fit our stacks and do not fight the gates.
+typescript-patterns        web
+react-patterns             web
+react-testing              web
+frontend-patterns          web
+frontend-a11y              web
+nextjs-turbopack           web
+backend-patterns           web
+api-design                 web
+error-handling             web
+postgres-patterns          web
+database-migrations        web
+e2e-testing                web
+security-review            web
+make-interfaces-feel-better web
+documentation-lookup       web,ios
+accessibility              web,ios
+swiftui-patterns           ios
+swift-concurrency-6-2      ios
+swift-protocol-di-testing  ios
+swift-actor-persistence    ios
+liquid-glass-design        ios
+foundation-models-on-device ios
+cost-aware-llm-pipeline    llm
+prompt-caching-strategy    llm

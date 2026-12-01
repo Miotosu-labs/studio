@@ -1,0 +1,35 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    {
+      "action": "skill",
+      "resource": "swiftui-patterns",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "swift-concurrency-6-2",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "swift-protocol-di-testing",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "swift-actor-persistence",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "liquid-glass-design",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "foundation-models-on-device",
+      "effect": "deny"
+    }
+  ]
+}

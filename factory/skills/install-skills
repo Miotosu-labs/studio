@@ -1,22 +1,29 @@
 #!/bin/bash
 # Install the factory skills on the Cyrus box.
-# Run on the Mac. Safe to run twice. Run again after the box is rebuilt.
+# Run on rex-incus, never on the Mac. Safe to run twice. Run again after the box is rebuilt.
 #
-# The script replaces /etc/opencode/skills on the box with factory/skills/ecc.
+# The script replaces /etc/opencode/skills on the box with the skills listed in
+# allowed.txt. The rest of ecc/ stays in the repo and is not installed.
 # The files belong to root. The agent user (cyrus) can read them and cannot change them.
 set -euo pipefail
 
-REMOTE="${CYRUS_REMOTE:-talos-cluster}"
+REMOTE="${CYRUS_REMOTE:-incus-1}"
 BOX="${CYRUS_CONTAINER:-cyrus-agent}"
-SRC="$(cd "$(dirname "$0")" && pwd)/ecc"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST=/etc/opencode/skills
 
-[ -d "$SRC" ] || { echo "ERROR: no skills at $SRC"; exit 1; }
+STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
+mkdir "$STAGE/skills"
+for s in $(grep -v '^#' "$HERE/allowed.txt" | awk 'NF {print $1}'); do
+  [ -f "$HERE/ecc/$s/SKILL.md" ] || { echo "ERROR: allowed.txt names $s, but ecc/$s/SKILL.md does not exist"; exit 1; }
+  cp -R "$HERE/ecc/$s" "$STAGE/skills/$s"
+done
+SRC="$STAGE/skills"
 WANT=$(find "$SRC" -name SKILL.md | wc -l | tr -d ' ')
-[ "$WANT" -gt 0 ] || { echo "ERROR: $SRC holds no SKILL.md"; exit 1; }
+[ "$WANT" -gt 0 ] || { echo "ERROR: allowed.txt lists no skills"; exit 1; }
 
-TAR=$(mktemp)
-trap 'rm -f "$TAR"' EXIT
+TAR="$STAGE/skills.tgz"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$SRC" -czf "$TAR" .
 incus file push -q "$TAR" "$REMOTE:$BOX/tmp/factory-skills.tgz" </dev/null
 
