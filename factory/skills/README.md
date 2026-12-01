@@ -2,6 +2,32 @@
 
 Skills that OpenCode loads on the Cyrus box. A skill is knowledge. A skill is not a control.
 
+## Which skills a session sees
+
+OpenCode lists every skill it may load in the prompt, at every step. All 328 skills cost about
+25,000 tokens a step and offer the model mostly irrelevant choices. So two filters apply (THO-490):
+
+1. **Installed set.** `install-skills` installs only the skills named in `allowed.txt`: 24 of 328,
+   chosen on 2026-12-01 for our stacks (Next.js, TypeScript, Supabase, Playwright; Swift and SwiftUI;
+   LLM cost). The other skills stay in `ecc/` and never reach the box. The 5 Cyrus workflow skills
+   load as before.
+2. **Per project.** Each product repo holds an `opencode.json` copied from `profiles/`. It denies
+   the skills of the stacks the product does not use. A denied skill is hidden from the model,
+   and loading it fails with `Permission denied: skill`.
+
+| Profile | Products | Skills allowed |
+| --- | --- | --- |
+| `web` | template, Honest Makan | 16 |
+| `web-llm` | PEGY, Vòlledams | 18 |
+| `ios` | Night Factory, RRS Diagnostics, Curio | 8 |
+
+`opencode.json` and `.opencode/` are gate files that only a person changes, like `tsconfig.json`.
+An agent cannot widen its own skill set.
+
+Add a skill: add a line to `allowed.txt`, regenerate the profiles if a stack changes, merge,
+then run `install-skills`. Read the whole skill first: 37 skills tell the agent to save new skills,
+8 to push or merge, 52 to install packages, 31 to demand 80% coverage. None of those is allowed.
+
 ## Source
 
 | Fact | Value |
@@ -20,13 +46,13 @@ Skills that OpenCode loads on the Cyrus box. A skill is knowledge. A skill is no
 
 ## Install
 
-Run on the Mac:
+Run on rex-incus, never on the Mac:
 
 ```bash
 factory/skills/install-skills
 ```
 
-The script replaces `/etc/opencode/skills` on the box. The files belong to `root`.
+The script replaces `/etc/opencode/skills` on the box with the skills in `allowed.txt`. It uses the Incus remote `incus-1`. The files belong to `root`.
 The agent user `cyrus` has no `sudo`. The agent user cannot change a skill.
 
 Run the script again after a rebuild of the box.

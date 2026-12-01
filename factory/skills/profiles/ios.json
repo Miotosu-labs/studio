@@ -1,0 +1,85 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    {
+      "action": "skill",
+      "resource": "typescript-patterns",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "react-patterns",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "react-testing",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "frontend-patterns",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "frontend-a11y",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "nextjs-turbopack",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "backend-patterns",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "api-design",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "error-handling",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "postgres-patterns",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "database-migrations",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "e2e-testing",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "security-review",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "make-interfaces-feel-better",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "cost-aware-llm-pipeline",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "prompt-caching-strategy",
+      "effect": "deny"
+    }
+  ]
+}
