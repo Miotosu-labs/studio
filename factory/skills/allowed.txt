@@ -30,3 +30,6 @@ prompt-caching-strategy    llm
 logo-designer              web,ios
 compose-app-icon           ios
 app-icon-craft             web,ios
+# Design skills, added 13 Dec 2026 for Casalume's design work (Tom OK'd).
+hallmark                   web
+impeccable                 web
