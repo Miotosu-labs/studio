@@ -1,4 +1,6 @@
 #!/bin/sh
+# Factory: no network from the engine (no telemetry, roll or update check). Security sweep, 13 Dec 2026.
+export IMPECCABLE_OFFLINE=1
 # Impeccable launcher. Runs the platform binary shipped next to this script:
 #   <this dir>/bin/<os>-<arch>/impeccable
 # Order: $IMPECCABLE_BIN, the sibling binary, ~/.impeccable/bin/impeccable,
