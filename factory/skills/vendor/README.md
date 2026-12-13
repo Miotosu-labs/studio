@@ -13,3 +13,5 @@ Skills from outside ECC, installed on the Cyrus box when `allowed.txt` names the
 Control read every file before vendoring: the scripts make no network calls and touch only their own output.
 
 13 Dec 2026, design skills for Casalume (Tom OK'd): hallmark and impeccable. Control read the scripts. They read no secrets. Hallmark's scripts fetch fonts (Google Fonts, Fontshare) and photos (Wikimedia Commons) and drive a local headless Chrome; its image generator runs only when TOGETHER_API_KEY is set, which it is not on the Cyrus box. Impeccable's CLI can install git hooks; do not run its hook installer in a worktree.
+
+Impeccable sends usage data unless it is switched off. Before its first use on the Cyrus box, write `{"telemetry": false}` to `/home/cyrus/.impeccable/config.json` (Control does this when it installs the skills).
