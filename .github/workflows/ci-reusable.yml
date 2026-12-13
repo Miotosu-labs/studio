@@ -76,7 +76,7 @@ jobs:
       - name: Refuse PRs that mix protected paths with product code
         run: |
           BASE="origin/${{ github.event.pull_request.base.ref }}"
-          git fetch origin "${{ github.event.pull_request.base.ref }}" --depth=1 || true
+          git fetch origin "${{ github.event.pull_request.base.ref }}" || true
           # --no-renames: a renamed gate file must show its old path too.
           CHANGED=$(git diff --no-renames --name-only "$BASE"...HEAD)
           echo "Changed files:"; echo "$CHANGED"
