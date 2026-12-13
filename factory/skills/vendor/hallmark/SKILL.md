@@ -7,6 +7,9 @@ metadata:
   opencode/slash: "true"
 ---
 
+> **Factory note (security sweep, 13 Dec 2026).** Never run `scripts/install.mjs` or `scripts/install-hook.mjs`. Never set TOGETHER_API_KEY. Use only photos and assets the project provides; do not fetch Wikimedia photos into a product.
+
+
 # Hallmark
 
 Makes the UIs a coding assistant generates look made, not generated: a hard floor against the defaults every model was trained into, a dealt direction so consecutive builds do not converge, one idea per screen. Above the floor the page is yours: you are a capable designer.

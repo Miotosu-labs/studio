@@ -7,6 +7,9 @@ argument-hint: "[shape · audit|critique · animate|bolder|colorize|delight|layo
 license: Apache 2.0
 ---
 
+> **Factory note (security sweep, 13 Dec 2026).** The launcher runs offline (`IMPECCABLE_OFFLINE=1`). Never run `impeccable hooks on`, `impeccable update`, `npx impeccable`, sign-in or account commands. On the Cyrus box, never run `live`, `generate` or any decision-page flow: no human is there to answer. Work from PRODUCT.md and DESIGN.md instead of asking questions.
+
+
 This skill gives you the tools and permission to make design that earns the name out-of-distribution craft. Work as an award-winning design director would: production-grade code, a clear POV, a deep grasp of what the client and its users need, and exceptional craft.
 
 Core principles:
