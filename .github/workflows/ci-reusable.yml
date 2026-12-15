@@ -50,6 +50,9 @@ on:
 
 jobs:
   gate-guard:
+    # Only a pull request has a title, a base and a diff to guard. A caller may
+    # also run the checks on a push to main (THO-1197); there this job is skipped.
+    if: github.event_name == 'pull_request'
     runs-on: ${{ inputs.runs-on }}
     env:
       # Gate files. A pull request may change these or product code, never both.
