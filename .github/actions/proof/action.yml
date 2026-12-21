@@ -1,0 +1,40 @@
+name: Proof
+description: >-
+  Upload the evidence a check job wrote to proof/ as the artifact proof-<name>,
+  kept 3 days, and add proof/summary.md to the job summary (THO-1499).
+  Use it as the last step of a check job, with if: always().
+inputs:
+  name:
+    description: Artifact name suffix, usually the job name.
+    required: true
+  path:
+    description: Folder that holds the evidence.
+    required: false
+    default: proof
+  retention-days:
+    description: Days GitHub keeps the artifact. 3 keeps the org inside the storage Team includes.
+    required: false
+    default: "3"
+runs:
+  using: composite
+  steps:
+    - name: Add the proof summary to the job summary
+      shell: bash
+      env:
+        DIR: ${{ inputs.path }}
+      run: |
+        if [ -f "$DIR/summary.md" ]; then
+          cat "$DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        if [ -d "$DIR" ]; then
+          N=$(find "$DIR" -type f | wc -l | tr -d ' ')
+          echo "Proof: $N file(s) in $DIR"
+        else
+          echo "Proof: no $DIR folder, nothing to upload."
+        fi
+    - uses: actions/upload-artifact@v4
+      with:
+        name: proof-${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: ignore
