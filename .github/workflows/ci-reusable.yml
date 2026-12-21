@@ -413,19 +413,30 @@ jobs:
         env:
           BUILD_ENV: ${{ inputs.build-env }}
           START: ${{ inputs.start-command || format('{0} run start', inputs.package-manager) }}
-          PORT: "3000"
         run: |
           if [ -n "$BUILD_ENV" ]; then
             while IFS= read -r line; do [ -n "$line" ] && export "$line"; done <<< "$BUILD_ENV"
           fi
           ${{ inputs.package-manager }} run build
+          # Several runners share one VM, so a fixed port lets one job test another
+          # job's server (THO-1567). Take a free port and keep it for later steps.
+          PORT=$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+          export PORT
+          echo "APP_PORT=$PORT" >> "$GITHUB_ENV"
           nohup bash -c "$START" > "$RUNNER_TEMP/app.log" 2>&1 &
-          node -e 'const t=Date.now();(async function w(){try{await fetch("http://127.0.0.1:3000/");process.exit(0)}catch{if(Date.now()-t>90000){console.error("app did not start in 90 s");process.exit(1)}setTimeout(w,1000)}})()'
+          APP_PID=$!
+          # Wait for our own server; stop at once if its process has died.
+          for i in $(seq 1 90); do
+            if ! kill -0 "$APP_PID" 2>/dev/null; then echo "::error::The app exited before it answered on port $PORT"; cat "$RUNNER_TEMP/app.log"; exit 1; fi
+            if node -e 'fetch("http://127.0.0.1:"+process.env.PORT+"/").then(()=>process.exit(0),()=>process.exit(1))'; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::app did not start in 90 s"; cat "$RUNNER_TEMP/app.log"; exit 1
       - name: Browser tests
         if: steps.tests.outputs.count != '0'
         run: npx playwright test
         env:
-          BASE_URL: ${{ inputs.preview_url || 'http://127.0.0.1:3000' }}
+          BASE_URL: ${{ inputs.preview_url || format('http://127.0.0.1:{0}', env.APP_PORT) }}
       - name: Keep the report of a failed run
         if: failure() && steps.tests.outputs.count != '0'
         run: |
@@ -489,17 +500,28 @@ jobs:
         env:
           BUILD_ENV: ${{ inputs.build-env }}
           START: ${{ inputs.start-command || format('{0} run start', inputs.package-manager) }}
-          PORT: "3000"
         run: |
           if [ -n "$BUILD_ENV" ]; then
             while IFS= read -r line; do [ -n "$line" ] && export "$line"; done <<< "$BUILD_ENV"
           fi
           ${{ inputs.package-manager }} run build
+          # Several runners share one VM, so a fixed port lets one job test another
+          # job's server (THO-1567). Take a free port and keep it for later steps.
+          PORT=$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+          export PORT
+          echo "APP_PORT=$PORT" >> "$GITHUB_ENV"
           nohup bash -c "$START" > "$RUNNER_TEMP/app.log" 2>&1 &
-          node -e 'const t=Date.now();(async function w(){try{await fetch("http://127.0.0.1:3000/");process.exit(0)}catch{if(Date.now()-t>90000){console.error("app did not start in 90 s");process.exit(1)}setTimeout(w,1000)}})()'
+          APP_PID=$!
+          # Wait for our own server; stop at once if its process has died.
+          for i in $(seq 1 90); do
+            if ! kill -0 "$APP_PID" 2>/dev/null; then echo "::error::The app exited before it answered on port $PORT"; cat "$RUNNER_TEMP/app.log"; exit 1; fi
+            if node -e 'fetch("http://127.0.0.1:"+process.env.PORT+"/").then(()=>process.exit(0),()=>process.exit(1))'; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::app did not start in 90 s"; cat "$RUNNER_TEMP/app.log"; exit 1
       - name: Screenshots
         if: steps.list.outputs.found == 'true'
-        run: node "$RUNNER_TEMP/screens/screens.mjs" http://127.0.0.1:3000 e2e/screens.json "$GITHUB_WORKSPACE/proof"
+        run: node "$RUNNER_TEMP/screens/screens.mjs" "http://127.0.0.1:$APP_PORT" e2e/screens.json "$GITHUB_WORKSPACE/proof"
       - name: Keep the app log of a failed run
         if: failure() && steps.list.outputs.found == 'true'
         run: |
