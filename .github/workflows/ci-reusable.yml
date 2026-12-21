@@ -42,6 +42,16 @@ on:
         required: false
         type: boolean
         default: true
+      studio-ref:
+        description: "Ref of miotosu-labs/studio whose proof action and scripts the jobs use. Keep it equal to the tag this workflow is called at."
+        required: false
+        type: string
+        default: v21
+      start-command:
+        description: "Command that serves the built app on $PORT for the screens and local e2e jobs. Default: <package-manager> run start."
+        required: false
+        type: string
+        default: ""
       posthog_token:
         description: "Public PostHog project token (phc_..., not a secret). When set, a failed run on main or on a schedule posts one $exception event (THO-255)."
         required: false
@@ -256,7 +266,32 @@ jobs:
           node-version: 20
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
-      - run: ${{ inputs.package-manager }} run test:unit
+      - name: Unit tests
+        run: |
+          mkdir -p proof
+          # Jest can report its counts as JSON for the proof summary (THO-1499).
+          if jq -e '(.scripts["test:unit"] // "") | test("jest")' package.json >/dev/null; then
+            ${{ inputs.package-manager }} run test:unit -- --json --outputFile=proof/unit.json
+          else
+            ${{ inputs.package-manager }} run test:unit
+          fi
+      - name: Unit test counts
+        if: always()
+        run: |
+          [ -f proof/unit.json ] || exit 0
+          jq -r '"### Unit tests\n\n| Suites | Tests | Passed | Failed | Skipped |\n| --- | --- | --- | --- | --- |\n| \(.numTotalTestSuites) | \(.numTotalTests) | \(.numPassedTests) | \(.numFailedTests) | \(.numPendingTests + .numTodoTests) |\n"' proof/unit.json > proof/summary.md
+          jq -r '.testResults[] | select(.status != "passed") | "- FAILED: \(.name | ltrimstr(env.GITHUB_WORKSPACE + "/"))"' proof/unit.json >> proof/summary.md
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          repository: miotosu-labs/studio
+          ref: ${{ inputs.studio-ref }}
+          path: .studio-ci
+          sparse-checkout: .github
+      - uses: ./.studio-ci/.github/actions/proof
+        if: always()
+        with:
+          name: unit
 
   isolation:
     needs: install
@@ -350,21 +385,130 @@ jobs:
 
   e2e:
     needs: [typecheck, lint, unit, isolation]
-    if: inputs.preview_url != ''
+    # On a preview deploy, against the preview. On a pull request without one,
+    # against the build started here (THO-1499). No test file: nothing to run.
+    if: inputs.preview_url != '' || github.event_name == 'pull_request'
     runs-on: ${{ inputs.runs-on }}
     steps:
       - uses: actions/checkout@v4
+      - name: Look for browser tests
+        id: tests
+        run: |
+          N=$(git ls-files 'e2e/' | grep -cE '\.(spec|test)\.[cm]?[jt]sx?$' || true)
+          echo "count=$N" >> "$GITHUB_OUTPUT"
+          [ "$N" -gt 0 ] || echo "::notice::No browser test in e2e/. Nothing to run."
       - uses: pnpm/action-setup@v4
-        if: inputs.package-manager == 'pnpm'
+        if: steps.tests.outputs.count != '0' && inputs.package-manager == 'pnpm'
       - uses: actions/setup-node@v4
+        if: steps.tests.outputs.count != '0'
         with:
           node-version: 20
           cache: ${{ inputs.package-manager }}
-      - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - if: steps.tests.outputs.count != '0'
+        run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
+      - if: steps.tests.outputs.count != '0'
+        run: npx playwright install --with-deps chromium
+      - name: Build and start the app
+        if: steps.tests.outputs.count != '0' && inputs.preview_url == ''
         env:
-          BASE_URL: ${{ inputs.preview_url }}
+          BUILD_ENV: ${{ inputs.build-env }}
+          START: ${{ inputs.start-command || format('{0} run start', inputs.package-manager) }}
+          PORT: "3000"
+        run: |
+          if [ -n "$BUILD_ENV" ]; then
+            while IFS= read -r line; do [ -n "$line" ] && export "$line"; done <<< "$BUILD_ENV"
+          fi
+          ${{ inputs.package-manager }} run build
+          nohup bash -c "$START" > "$RUNNER_TEMP/app.log" 2>&1 &
+          node -e 'const t=Date.now();(async function w(){try{await fetch("http://127.0.0.1:3000/");process.exit(0)}catch{if(Date.now()-t>90000){console.error("app did not start in 90 s");process.exit(1)}setTimeout(w,1000)}})()'
+      - name: Browser tests
+        if: steps.tests.outputs.count != '0'
+        run: npx playwright test
+        env:
+          BASE_URL: ${{ inputs.preview_url || 'http://127.0.0.1:3000' }}
+      - name: Keep the report of a failed run
+        if: failure() && steps.tests.outputs.count != '0'
+        run: |
+          mkdir -p proof
+          for d in playwright-report test-results; do [ -d "$d" ] && cp -r "$d" proof/; done
+          [ -f "$RUNNER_TEMP/app.log" ] && tail -n 300 "$RUNNER_TEMP/app.log" > proof/app.log
+          printf '### Browser tests\n\nFAILED. The Playwright report, traces and the app log are in the artifact proof-e2e.\n' > proof/summary.md
+      - uses: actions/checkout@v4
+        if: failure() && steps.tests.outputs.count != '0'
+        with:
+          repository: miotosu-labs/studio
+          ref: ${{ inputs.studio-ref }}
+          path: .studio-ci
+          sparse-checkout: .github
+      - uses: ./.studio-ci/.github/actions/proof
+        if: failure() && steps.tests.outputs.count != '0'
+        with:
+          name: e2e
+
+  # THO-1499: screenshots of the pages in e2e/screens.json, from the build
+  # started here, as proof of what a pull request shows. Control owns the list.
+  screens:
+    needs: [typecheck, lint, unit, isolation]
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ inputs.runs-on }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for the page list
+        id: list
+        run: |
+          if [ -f e2e/screens.json ]; then echo "found=true" >> "$GITHUB_OUTPUT"
+          else echo "found=false" >> "$GITHUB_OUTPUT"; echo "::notice::No e2e/screens.json. No screenshots taken."; fi
+      - uses: pnpm/action-setup@v4
+        if: steps.list.outputs.found == 'true' && inputs.package-manager == 'pnpm'
+      - uses: actions/setup-node@v4
+        if: steps.list.outputs.found == 'true'
+        with:
+          node-version: 20
+          cache: ${{ inputs.package-manager }}
+      - if: steps.list.outputs.found == 'true'
+        run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
+      - uses: actions/checkout@v4
+        if: steps.list.outputs.found == 'true'
+        with:
+          repository: miotosu-labs/studio
+          ref: ${{ inputs.studio-ref }}
+          path: .studio-ci
+          sparse-checkout: .github
+      - name: Install the screenshot browser
+        if: steps.list.outputs.found == 'true'
+        run: |
+          # Outside the product, so the product gains no dependency.
+          mkdir -p "$RUNNER_TEMP/screens"
+          cp .studio-ci/.github/scripts/screens.mjs "$RUNNER_TEMP/screens/"
+          cd "$RUNNER_TEMP/screens"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Build and start the app
+        if: steps.list.outputs.found == 'true'
+        env:
+          BUILD_ENV: ${{ inputs.build-env }}
+          START: ${{ inputs.start-command || format('{0} run start', inputs.package-manager) }}
+          PORT: "3000"
+        run: |
+          if [ -n "$BUILD_ENV" ]; then
+            while IFS= read -r line; do [ -n "$line" ] && export "$line"; done <<< "$BUILD_ENV"
+          fi
+          ${{ inputs.package-manager }} run build
+          nohup bash -c "$START" > "$RUNNER_TEMP/app.log" 2>&1 &
+          node -e 'const t=Date.now();(async function w(){try{await fetch("http://127.0.0.1:3000/");process.exit(0)}catch{if(Date.now()-t>90000){console.error("app did not start in 90 s");process.exit(1)}setTimeout(w,1000)}})()'
+      - name: Screenshots
+        if: steps.list.outputs.found == 'true'
+        run: node "$RUNNER_TEMP/screens/screens.mjs" http://127.0.0.1:3000 e2e/screens.json "$GITHUB_WORKSPACE/proof"
+      - name: Keep the app log of a failed run
+        if: failure() && steps.list.outputs.found == 'true'
+        run: |
+          mkdir -p proof
+          [ -f "$RUNNER_TEMP/app.log" ] && tail -n 300 "$RUNNER_TEMP/app.log" > proof/app.log || true
+      - uses: ./.studio-ci/.github/actions/proof
+        if: always() && steps.list.outputs.found == 'true'
+        with:
+          name: screens
 
   perf:
     needs: [typecheck, lint, unit, isolation]
@@ -386,7 +530,7 @@ jobs:
   # THO-255: report a failed main or scheduled run to PostHog error tracking.
   # Uses github-script (Node fetch) because the self-hosted runner has no curl.
   report-failure:
-    needs: [gate-guard, install, typecheck, lint, unit, isolation, e2e, perf]
+    needs: [gate-guard, install, typecheck, lint, unit, isolation, e2e, screens, perf]
     if: failure() && inputs.posthog_token != '' && (github.ref == 'refs/heads/main' || github.event_name == 'schedule')
     runs-on: ${{ inputs.runs-on }}
     steps:
