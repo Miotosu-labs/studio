@@ -222,7 +222,7 @@ jobs:
         if: inputs.package-manager == 'pnpm'
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
 
@@ -235,7 +235,7 @@ jobs:
         if: inputs.package-manager == 'pnpm'
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - run: ${{ inputs.package-manager }} run typecheck
@@ -249,7 +249,7 @@ jobs:
         if: inputs.package-manager == 'pnpm'
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - run: ${{ inputs.package-manager }} run lint
@@ -263,7 +263,7 @@ jobs:
         if: inputs.package-manager == 'pnpm'
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - name: Unit tests
@@ -302,7 +302,7 @@ jobs:
         if: inputs.package-manager == 'pnpm'
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - name: Refuse a Supabase product that has no isolation test
@@ -402,7 +402,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.tests.outputs.count != '0'
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - if: steps.tests.outputs.count != '0'
         run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
@@ -474,7 +474,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.list.outputs.found == 'true'
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - if: steps.list.outputs.found == 'true'
         run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
@@ -542,7 +542,7 @@ jobs:
         if: inputs.package-manager == 'pnpm'
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: ${{ inputs.package-manager }}
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - run: ${{ inputs.package-manager }} run perf:check
