@@ -215,6 +215,10 @@ jobs:
           echo "OK: runtime dependencies are allowed (${DEPS:-none})."
 
   install:
+    # The GitHub cache of setup-node is only for GitHub-hosted runners. Each of our
+    # own runners keeps its npm cache on its own disk (THO-850), so a restore there
+    # downloaded about 700 MB from GitHub in every job and gained nothing (THO-3506).
+    # An empty `cache` switches the GitHub cache off; `npm ci` then uses the disk.
     runs-on: ${{ inputs.runs-on }}
     steps:
       - uses: actions/checkout@v4
@@ -223,7 +227,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
 
   typecheck:
@@ -236,7 +240,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - run: ${{ inputs.package-manager }} run typecheck
 
@@ -250,7 +254,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - run: ${{ inputs.package-manager }} run lint
 
@@ -264,7 +268,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - name: Unit tests
         run: |
@@ -303,7 +307,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - name: Refuse a Supabase product that has no isolation test
         env:
@@ -403,7 +407,7 @@ jobs:
         if: steps.tests.outputs.count != '0'
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - if: steps.tests.outputs.count != '0'
         run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - if: steps.tests.outputs.count != '0'
@@ -475,7 +479,7 @@ jobs:
         if: steps.list.outputs.found == 'true'
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - if: steps.list.outputs.found == 'true'
         run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - uses: actions/checkout@v4
@@ -543,7 +547,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: ${{ inputs.package-manager }}
+          cache: ${{ runner.environment == 'github-hosted' && inputs.package-manager || '' }}  # see the install job
       - run: ${{ inputs.package-manager == 'pnpm' && 'pnpm install --frozen-lockfile --ignore-scripts' || 'npm ci --ignore-scripts' }}
       - run: ${{ inputs.package-manager }} run perf:check
         env:
