@@ -32,14 +32,14 @@ RED = {"runs": [{"id": 2, "conclusion": "cancelled"}, {"id": 1, "conclusion": "f
 
 
 class Merge(unittest.TestCase):
-    def go(self, title="feat: x", body="", **case):
+    def go(self, title="feat: x", body="", attempt="1", **case):
         with tempfile.TemporaryDirectory() as d:
             pathlib.Path(d, "case.json").write_text(json.dumps(case))
             pathlib.Path(d, "gh").write_text(GH)
             os.chmod(d + "/gh", 0o755)
             r = subprocess.run(["bash", "-e", "-c", SCRIPT], capture_output=True, text=True, env={
                 **os.environ, "PATH": d + ":" + os.environ["PATH"], "FAKE": d, "HAS_APP": "true", "GH_TOKEN": "a", "READ_TOKEN": "b",
-                "PR": "7", "REPO": "o/r", "BASE_REF": "main", "PR_TITLE": title, "PR_BODY": body, "WAIT": "0",
+                "PR": "7", "REPO": "o/r", "BASE_REF": "main", "PR_TITLE": title, "PR_BODY": body, "WAIT": "0", "GITHUB_RUN_ATTEMPT": attempt,
                 "WORKFLOW_REF": "o/r/.github/workflows/ci.yml@refs/pull/7/merge"})
             calls = pathlib.Path(d, "calls").read_text()
         return r.returncode, r.stdout + r.stderr, calls.count("pr merge"), calls.count("pr update-branch")
@@ -67,6 +67,11 @@ class Merge(unittest.TestCase):
         code, out, merges, _ = self.go(refusals=99, answer="Repository rule violations found", view="OPEN BLOCKED")
         self.assertEqual((code, merges), (0, 1))
         self.assertIn("A person must look", out)
+
+    def test_a_rerun_waits_while_github_still_says_blocked(self):
+        answer = "the base branch policy prohibits the merge"
+        self.assertEqual(self.go(attempt="2", refusals=2, answer=answer, view="OPEN BLOCKED")[0::2], (0, 3))
+        self.assertEqual(self.go(attempt="2", refusals=99, answer=answer, view="OPEN BLOCKED")[0::2], (1, 5))
 
     def test_a_merge_that_went_through_after_all_counts(self):
         self.assertEqual(self.go(refusals=99, view="MERGED UNKNOWN")[0::2], (0, 1))

@@ -114,8 +114,10 @@ jobs:
               exit 0
             fi
             # Another merge landed at the same moment, or GitHub is still working it out
-            # (THO-2927). A short wait is enough. Every other refusal needs a person.
-            if [ "$STATE" != UNKNOWN ] && ! echo "$OUT" | grep -qi "Base branch was modified"; then
+            # (THO-2927). A short wait is enough. Right after a re-run GitHub calls a green
+            # pull request BLOCKED for a moment. Every other refusal needs a person.
+            if [ "$STATE" != UNKNOWN ] && ! echo "$OUT" | grep -qi "Base branch was modified" &&
+              ! { [ "$STATE" = BLOCKED ] && [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; }; then
               echo "::warning::Merge was refused and the branch is not behind (state: $STATE). A person must look at this pull request."
               exit 0
             fi
