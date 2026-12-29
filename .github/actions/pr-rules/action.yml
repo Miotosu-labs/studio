@@ -1,0 +1,32 @@
+name: Rules for a pull request
+description: >
+  Three rules that every product shares (THO-3153). Who made a change to a gate
+  file, what a database change opens up, and whether tests disappeared. Reads the
+  pull request only. Never runs its code. Needs a checkout with fetch-depth 0.
+
+inputs:
+  person-only:
+    description: "Regular expression: the files that only a person may change."
+    required: true
+  token:
+    description: "A token that can read the commits of this repository."
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check who changed the gate files, the database and the tests
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PERSON_ONLY: ${{ inputs.person-only }}
+        REPO: ${{ github.repository }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_BODY: ${{ github.event.pull_request.body }}
+        PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+        SENDER: ${{ github.event.sender.login }}
+        SENDER_TYPE: ${{ github.event.sender.type }}
+      # -I: the checked-out code of the pull request can never be imported.
+      run: python3 -I "$GITHUB_ACTION_PATH/pr_rules.py"
