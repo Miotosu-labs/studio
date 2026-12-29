@@ -11,7 +11,7 @@ name: Merge when green (reusable)
 #       uses: miotosu-labs/studio/.github/workflows/ci-reusable.yml@vN
 #     merge:
 #       needs: [checks]
-#       permissions: {contents: write, pull-requests: write}
+#       permissions: {contents: write, pull-requests: write, actions: read}
 #       uses: miotosu-labs/studio/.github/workflows/merge-when-green.yml@vN
 #       secrets: inherit
 #
@@ -56,27 +56,73 @@ jobs:
       - name: Squash-merge this pull request
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          READ_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WAIT: 10
         run: |
           [ "$HAS_APP" = true ] || echo "::notice::No MERGE_APP_ID secret. Using GITHUB_TOKEN, so this merge starts no push run on main."
-          if OUT=$(gh pr merge "$PR" --repo "$REPO" --squash --delete-branch 2>&1); then
-            echo "Merged. $OUT"
-            exit 0
+
+          # Stop the line (THO-1204): nothing merges while the checks on main are red,
+          # except the repair: a title that starts with "fix" and a text with "Fixes main".
+          # Prints the failed run, or nothing when main is green, runs no checks or cannot
+          # be read. Only a "checks / ..." job counts: a failed deploy does not stop a merge.
+          red_main() {
+            WF=$(basename "${WORKFLOW_REF%@*}")
+            RUN=$(GH_TOKEN=$READ_TOKEN gh api "repos/$REPO/actions/workflows/$WF/runs?branch=$BASE_REF&event=push&status=completed&per_page=20" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0] | "\(.conclusion) \(.id)"') || {
+              echo "::warning::Could not read the checks on $BASE_REF. The caller must give this job actions: read." >&2
+              return 0
+            }
+            [ "${RUN%% *}" = failure ] || return 0
+            FAILED=$(GH_TOKEN=$READ_TOKEN gh api "repos/$REPO/actions/runs/${RUN#* }/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | startswith("checks / ")) and .conclusion == "failure") | .name] | join(", ")') || return 0
+            [ -z "$FAILED" ] || echo "run ${RUN#* }: $FAILED"
+          }
+          RED=$(red_main)
+          if [ -n "$RED" ]; then
+            if echo "$PR_TITLE" | grep -qE '^fix' && echo "$PR_BODY" | grep -qiE 'fixes main'; then
+              echo "::notice::The checks on $BASE_REF are red ($RED). This pull request repairs them, so it may merge."
+            else
+              echo "::error::Held: the checks on $BASE_REF are red ($RED). Nothing is wrong with this pull request. The Watchdog runs this job again when $BASE_REF is green."
+              exit 1
+            fi
           fi
-          echo "$OUT"
-          # A stale branch is the one refusal worth acting on. GitHub words it
-          # several ways, so retry on any of them, but only when the branch
-          # really is behind: another ruleset refusal must not loop forever.
-          if echo "$OUT" | grep -qiE "not mergeable|behind|out of date|Base branch was modified|required status checks are expected|Repository rule violations"; then
-            STATE=$(gh pr view "$PR" --repo "$REPO" --json mergeStateStatus --jq .mergeStateStatus)
-            if [ "$STATE" != "BEHIND" ]; then
+
+          TRY=1
+          while :; do
+            if OUT=$(gh pr merge "$PR" --repo "$REPO" --squash --delete-branch 2>&1); then
+              echo "Merged. $OUT"
+              exit 0
+            fi
+            echo "$OUT"
+            VIEW=$(gh pr view "$PR" --repo "$REPO" --json state,mergeStateStatus --jq '"\(.state) \(.mergeStateStatus)"' || echo "OPEN UNKNOWN")
+            STATE=${VIEW#* }
+            if [ "${VIEW%% *}" = MERGED ]; then
+              echo "This pull request is merged."
+              exit 0
+            fi
+            # A stale branch: update it, and the checks run again.
+            if [ "$STATE" = BEHIND ]; then
+              echo "Branch is behind main. Updating it so the checks re-run."
+              gh pr update-branch "$PR" --repo "$REPO" || true
+              echo "::notice::Updated this branch. It merges on the next green run."
+              exit 0
+            fi
+            # Another merge landed at the same moment, or GitHub is still working it out
+            # (THO-2927). A short wait is enough. Every other refusal needs a person.
+            if [ "$STATE" != UNKNOWN ] && ! echo "$OUT" | grep -qi "Base branch was modified"; then
               echo "::warning::Merge was refused and the branch is not behind (state: $STATE). A person must look at this pull request."
               exit 0
             fi
-            echo "Branch is behind main. Updating it so the checks re-run."
-            gh pr update-branch "$PR" --repo "$REPO" || true
-            echo "::notice::Updated this branch. It merges on the next green run."
-            exit 0
-          fi
-          echo "::warning::Could not merge. A person must look at this pull request."
+            if [ "$TRY" -ge 5 ]; then
+              echo "::error::Could not merge after $TRY tries (state: $STATE). The Watchdog runs this job again."
+              exit 1
+            fi
+            TRY=$((TRY + 1))
+            sleep "$WAIT"
+          done
