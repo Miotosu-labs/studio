@@ -1,6 +1,10 @@
 # studio
 Shared reusable CI workflow, agent role prompts, and isolation test package
 
+## v27
+
+- `ci-reusable`: two checks that install a browser on the same machine wait for each other, and try again when the machine's own update holds the package lock (THO-2158).
+
 ## v26
 
 - `merge-when-green`: a second run of the merge job no longer gives up when GitHub still calls the pull request blocked. It tries again, five times at most (THO-2927). Proven on `product-miotosu-labs` pull request 8, which was held on a red main and merged on its second run.
