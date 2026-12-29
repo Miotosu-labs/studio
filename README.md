@@ -1,6 +1,11 @@
 # studio
 Shared reusable CI workflow, agent role prompts, and isolation test package
 
+## v26
+
+- `merge-when-green`: a second run of the merge job no longer gives up when GitHub still calls the pull request blocked. It tries again, five times at most (THO-2927). Proven on `product-miotosu-labs` pull request 8, which was held on a red main and merged on its second run.
+- `ci-reusable`: `studio-ref` and `pr-rules` point at v26.
+
 ## v25
 
 - `merge-when-green.yml` merges nothing while the checks on main are red, except the repair: a pull request with a title that starts with `fix` and the words "Fixes main" in its text (THO-1204). The caller gives the merge job `actions: read`. Without it the job warns and merges as before. Only jobs named `checks / ...` count, so a failed deploy holds nothing.
