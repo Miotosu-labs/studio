@@ -46,7 +46,7 @@ on:
         description: "Ref of miotosu-labs/studio whose proof action and scripts the jobs use. Keep it equal to the tag this workflow is called at."
         required: false
         type: string
-        default: v25
+        default: v26
       start-command:
         description: "Command that serves the built app on $PORT for the screens and local e2e jobs. Default: <package-manager> run start."
         required: false
@@ -165,7 +165,7 @@ jobs:
         # Who made every commit, what a migration opens up, and whether tests
         # disappeared (THO-3153). Products with their own checks.yml call it too.
         if: github.event.pull_request.number != ''
-        uses: miotosu-labs/studio/.github/actions/pr-rules@v25
+        uses: miotosu-labs/studio/.github/actions/pr-rules@v26
         with:
           person-only: '^(\.github/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$|(.*/)?opencode\.jsonc?$|(.*/)?\.opencode/)'
       - name: Refuse source changes that carry no test
