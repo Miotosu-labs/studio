@@ -165,7 +165,7 @@ jobs:
         # Who made every commit, what a migration opens up, and whether tests
         # disappeared (THO-3153). Products with their own checks.yml call it too.
         if: github.event.pull_request.number != ''
-        uses: miotosu-labs/studio/.github/actions/pr-rules@gate/tho-3153-rules
+        uses: miotosu-labs/studio/.github/actions/pr-rules@v25
         with:
           person-only: '^(\.github/|CODEOWNERS$|perf-budget\.json$|AGENTS\.md$|(.*/)?eslint\.config\.[cm]?[jt]s$|(.*/)?jest\.config\.[cm]?[jt]s$|(.*/)?tsconfig[^/]*\.json$|(.*/)?opencode\.jsonc?$|(.*/)?\.opencode/)'
       - name: Refuse source changes that carry no test
